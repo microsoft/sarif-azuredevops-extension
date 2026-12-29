@@ -66,6 +66,14 @@ describe('Access token is only sent to the organization\'s Azure DevOps URLs.', 
 		expect(await fetchedUrls(`https://dev.azure.com/${mockOrganization}/project/_apis/build/builds/0/artifacts/0`, 'FilePath')).toEqual([])
 	})
 
+	test('A failed download does not hide other artifacts.', async () => {
+		fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+		fetchMock.mockResolvedValueOnce({ status: 200, arrayBuffer: async () => new ArrayBuffer(0) })
+		jest.spyOn(console, 'error').mockImplementation(() => {})
+		const files = await getArtifactsFileEntries(buildClient, '', 0)
+		expect(files).toHaveLength(6)
+	})
+
 	test.each([
 		['browser opaque redirect', { type: 'opaqueredirect', status: 0, headers: new Map() }],
 		['302 with Location', { status: 302, headers: new Map([['location', '/other/project/_apis/build/builds/0/artifacts']]) }],

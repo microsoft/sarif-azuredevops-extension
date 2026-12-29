@@ -25,13 +25,13 @@ export async function getArtifactsFileEntries(
 					|| artifact.name.endsWith('_sdl_sources')) // OneBranch
 			})
 			.map(async artifact => {
-				const requestUrl = artifact.resource.downloadUrl;
-				const arrayBuffer = await getArtifactContentZip(requestUrl)
+				try {
+					const requestUrl = artifact.resource.downloadUrl;
+					const arrayBuffer = await getArtifactContentZip(requestUrl)
 
-				if (arrayBuffer) {
-					const zip = await JSZip.loadAsync(arrayBuffer)
+					if (arrayBuffer) {
+						const zip = await JSZip.loadAsync(arrayBuffer)
 
-					try {
 						return Object
 							.values(zip.files)
 							.filter(entry => !entry.dir && (entry.name.endsWith('.sarif') || entry.name.endsWith('.sarif.json')))
@@ -42,10 +42,9 @@ export async function getArtifactsFileEntries(
 								buildId:         buildId,
 								contentsPromise: entry.async('string')
 							}))
-					} catch (e) {
-						console.error(`Error loading artifact ${artifact.name} from build ${buildId}`)
-						return []
 					}
+				} catch (e) {
+					console.error(`Error loading artifact ${artifact.name} from build ${buildId}`)
 				}
 				return []
 			})
