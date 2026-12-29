@@ -1,8 +1,68 @@
+import { BuildArtifact } from 'azure-devops-extension-api/Build'
 import { getArtifactsFileEntries } from './build.getArtifactsFileEntries'
-import { buildClient } from './mockBuildClient'
+import { buildClient, getArtifactContentZip, mockCollectionId, mockOrganization } from './mockBuildClient'
+
+jest.mock('azure-devops-extension-sdk', () => ({
+	getHost: () => ({ name: mockOrganization, id: mockCollectionId }),
+	getAccessToken: async () => 'token',
+}))
+
+const fetchMock = jest.fn(async (url: string) => ({
+	status: 200,
+	arrayBuffer: () => getArtifactContentZip(url),
+}))
+
+beforeEach(() => {
+	fetchMock.mockClear()
+	global.fetch = fetchMock as unknown as typeof fetch
+	global.Headers = global.Headers ?? class extends Map<string, string> { append(k: string, v: string) { this.set(k, v) } } as unknown as typeof Headers
+})
 
 test('Artifacts are filtered correctly by name.', async () => {
 	const files = await getArtifactsFileEntries(buildClient, '', 0)
 	const logTexts = await Promise.all(files.map(async file => await file.contentsPromise))
-	expect(logTexts).toHaveLength(4)
+	expect(logTexts).toHaveLength(8)
+})
+
+describe('Access token is only sent to the organization\'s Azure DevOps URLs.', () => {
+	async function fetchedUrls(downloadUrl: string, type = 'Container') {
+		const client = {
+			getArtifacts: async () => [{ name: 'CodeAnalysisLogs', resource: { type, downloadUrl } }] as unknown as BuildArtifact[]
+		}
+		fetchMock.mockResolvedValueOnce({ status: 404 } as any)
+		expect(await getArtifactsFileEntries(client, '', 0)).toEqual([])
+		return fetchMock.mock.calls.map(([url]) => url)
+	}
+
+	test.each([
+		`https://dev.azure.com/${mockOrganization}/project/_apis/build/builds/0/artifacts?artifactName=CodeAnalysisLogs&%24format=zip`,
+		`https://dev.azure.com/CONTOSO/project/_apis/build/builds/0/artifacts?artifactName=CodeAnalysisLogs&%24format=zip`,
+		`https://${mockOrganization}.visualstudio.com/project/_apis/build/builds/0/artifacts?artifactName=CodeAnalysisLogs&%24format=zip`,
+		`https://artprodcus3.artifacts.visualstudio.com/A${mockCollectionId}/project/_apis/artifact/abc/content?format=zip`,
+	])('Allowed: %s', async url => {
+		expect(await fetchedUrls(url)).toEqual([url])
+	})
+
+	test.each([
+		'https://example.com/contoso/project/_apis/build/builds/0/artifacts',
+		'http://dev.azure.com/contoso/project/_apis/build/builds/0/artifacts',
+		'https://dev.azure.com.example.com/contoso/project/_apis/build/builds/0/artifacts',
+		'https://dev.azure.com@example.com/contoso/project/_apis/build/builds/0/artifacts',
+		'https://dev.azure.com:8443/contoso/project/_apis/build/builds/0/artifacts',
+		'https://dev.azure.com/contoso2/project/_apis/build/builds/0/artifacts',
+		'https://dev.azure.com/other/project/_apis/build/builds/0/artifacts',
+		'https://contoso.visualstudio.com.example.com/project/_apis/build/builds/0/artifacts',
+		'https://other.visualstudio.com/project/_apis/build/builds/0/artifacts',
+		'https://artifacts.visualstudio.com.example.com/A6fcc92e5-73a7-4f88-8d13-d9045b45fb27/project/_apis/artifact/abc/content',
+		'https://artprodcus3.artifacts.visualstudio.com/A00000000-0000-0000-0000-000000000000/project/_apis/artifact/abc/content',
+		'file://server/share/CodeAnalysisLogs',
+		'not a url',
+		'',
+	])('Rejected: %s', async url => {
+		expect(await fetchedUrls(url)).toEqual([])
+	})
+
+	test('FilePath artifacts are not fetched.', async () => {
+		expect(await fetchedUrls(`https://dev.azure.com/${mockOrganization}/project/_apis/build/builds/0/artifacts/0`, 'FilePath')).toEqual([])
+	})
 })

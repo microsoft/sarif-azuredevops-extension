@@ -19,9 +19,10 @@ export async function getArtifactsFileEntries(
 	const files = await Promise.all(
 		artifacts
 			.filter(artifact => {
-				return artifact.name === 'CodeAnalysisLogs'
+				return artifact.resource?.type?.toLowerCase() !== 'filepath'
+					&& (artifact.name === 'CodeAnalysisLogs'
 					|| artifact.name.includes('_sdl_analysis') // OneBranch
-					|| artifact.name.endsWith('_sdl_sources')  // OneBranch
+					|| artifact.name.endsWith('_sdl_sources')) // OneBranch
 			})
 			.map(async artifact => {
 				const requestUrl = artifact.resource.downloadUrl;
@@ -46,6 +47,7 @@ export async function getArtifactsFileEntries(
 						return []
 					}
 				}
+				return []
 			})
 	)
 	return files.flat()
