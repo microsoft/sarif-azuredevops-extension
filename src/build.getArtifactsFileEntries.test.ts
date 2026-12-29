@@ -7,13 +7,13 @@ jest.mock('azure-devops-extension-sdk', () => ({
 	getAccessToken: async () => 'token',
 }))
 
-const fetchMock = jest.fn(async (url: string) => ({
-	status: 200,
-	arrayBuffer: () => getArtifactContentZip(url),
-}))
+const fetchMock = jest.fn()
 
 beforeEach(() => {
-	fetchMock.mockClear()
+	fetchMock.mockReset().mockImplementation(async (url: string, _options?: RequestInit) => ({
+		status: 200,
+		arrayBuffer: () => getArtifactContentZip(url),
+	}))
 	global.fetch = fetchMock as unknown as typeof fetch
 	global.Headers = global.Headers ?? class extends Map<string, string> { append(k: string, v: string) { this.set(k, v) } } as unknown as typeof Headers
 })
@@ -64,5 +64,15 @@ describe('Access token is only sent to the organization\'s Azure DevOps URLs.', 
 
 	test('FilePath artifacts are not fetched.', async () => {
 		expect(await fetchedUrls(`https://dev.azure.com/${mockOrganization}/project/_apis/build/builds/0/artifacts/0`, 'FilePath')).toEqual([])
+	})
+
+	test.each([
+		['browser opaque redirect', { type: 'opaqueredirect', status: 0, headers: new Map() }],
+		['302 with Location', { status: 302, headers: new Map([['location', '/other/project/_apis/build/builds/0/artifacts']]) }],
+	])('Redirects are not followed with the token (%s).', async (_name, redirect) => {
+		const url = `https://dev.azure.com/${mockOrganization}/project/_apis/build/builds/0/artifacts/0`
+		fetchMock.mockResolvedValueOnce(redirect as any)
+		expect(await fetchedUrls(url)).toEqual([url])
+		expect(fetchMock.mock.calls[0][1]).toMatchObject({ redirect: 'manual' })
 	})
 })

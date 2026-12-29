@@ -41,14 +41,13 @@ export async function getArtifactContentZip(downloadUrl: string): Promise<ArrayB
         method: "GET",
         mode: "cors",
         credentials: "same-origin",
-        headers: headers
+        headers: headers,
+        // Browsers hide redirect targets from fetch, so they can't be validated; don't follow them with the token.
+        redirect: "manual"
     };
     const response = await fetch(downloadUrl, options);
 
-    if (response.status === 302) {
-        const redirectUrl = response.headers['location'] as string;
-        return await getArtifactContentZip(redirectUrl);
-    } else if (response.status === undefined || response.status < 200 || response.status >= 300) {
+    if (response.status === undefined || response.status < 200 || response.status >= 300) {
         return;
     }
 
