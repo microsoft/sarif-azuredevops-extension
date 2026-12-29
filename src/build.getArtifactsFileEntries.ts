@@ -32,15 +32,17 @@ export async function getArtifactsFileEntries(
 					if (arrayBuffer) {
 						const zip = await JSZip.loadAsync(arrayBuffer)
 
-						return Object
+						const entries = Object
 							.values(zip.files)
 							.filter(entry => !entry.dir && (entry.name.endsWith('.sarif') || entry.name.endsWith('.sarif.json')))
-							.map(entry => ({
+						// Decompress here so a corrupt entry only skips this artifact.
+						const contents = await Promise.all(entries.map(entry => entry.async('string')))
+						return entries.map((entry, i) => ({
 								name:            entry.name.replace(`${artifact.name}/`, ''),
 								artifactName:    artifact.name,
 								filePath:        entry.name.replace(`${artifact.name}/`, ''),
 								buildId:         buildId,
-								contentsPromise: entry.async('string')
+								contentsPromise: Promise.resolve(contents[i])
 							}))
 					}
 				} catch (e) {

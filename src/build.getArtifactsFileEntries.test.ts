@@ -1,4 +1,5 @@
 import { BuildArtifact } from 'azure-devops-extension-api/Build'
+import * as JSZip from 'jszip'
 import { getArtifactsFileEntries } from './build.getArtifactsFileEntries'
 import { buildClient, getArtifactContentZip, mockCollectionId, mockOrganization } from './mockBuildClient'
 
@@ -72,6 +73,18 @@ describe('Access token is only sent to the organization\'s Azure DevOps URLs.', 
 		jest.spyOn(console, 'error').mockImplementation(() => {})
 		const files = await getArtifactsFileEntries(buildClient, '', 0)
 		expect(files).toHaveLength(6)
+	})
+
+	test('A corrupt entry only skips its own artifact.', async () => {
+		const zip = new JSZip()
+		zip.file('CodeAnalysisLogs/a.sarif', Array.from({ length: 2000 }, (_, i) => i * i).join(','))
+		const corrupt = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
+		corrupt.fill(0xff, 300, 310) // Inside the compressed data, after the local file headers.
+		fetchMock.mockResolvedValueOnce({ status: 200, arrayBuffer: async () => corrupt })
+		jest.spyOn(console, 'error').mockImplementation(() => {})
+		const files = await getArtifactsFileEntries(buildClient, '', 0)
+		expect(files).toHaveLength(7)
+		await expect(Promise.all(files.map(f => f.contentsPromise))).resolves.toHaveLength(7)
 	})
 
 	test.each([
