@@ -40,15 +40,24 @@ async function generateMockBuildArtifacts() {
 	return mockBuildArtifacts
 }
 
+export const mockOrganization = 'contoso'
+export const mockCollectionId = '6fcc92e5-73a7-4f88-8d13-d9045b45fb27'
+
 export const buildClient: ArtifactBuildRestClient = {
 	async getArtifacts(_project: string, _buildId: number): Promise<BuildArtifact[]> {
 		const artifacts = await generateMockBuildArtifacts()
-		return artifacts.map(a => ({ name: a.name })) as unknown as BuildArtifact[]
+		return artifacts.map((a, i) => ({
+			name: a.name,
+			resource: {
+				type: 'Container',
+				downloadUrl: `https://dev.azure.com/${mockOrganization}/project/_apis/build/builds/0/artifacts/${i}`,
+			},
+		})) as unknown as BuildArtifact[]
 	}
 }
 
 export async function getArtifactContentZip(url: string): Promise<ArrayBuffer> {
-		const artifactName = url.split('/').pop()!
+		const index = Number(url.split('/').pop())
 		const artifacts = await generateMockBuildArtifacts()
-		return artifacts.find(a => a.name === artifactName)!.zipBuffer // Uint8Array is a subclass of ArrayBuffer
+		return artifacts[index].zipBuffer // Uint8Array is a subclass of ArrayBuffer
 	}
