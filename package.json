@@ -51,7 +51,7 @@
 		"htmlparser2": {
 			"domutils": "^4.1.0"
 		},
-		"jsdom": {
+		"http-proxy-agent": {
 			"@tootallnate/once": "^2.0.1"
 		},
 		"react-linkify": {
